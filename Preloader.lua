@@ -13,6 +13,7 @@ local StartupTime = tick()
 
 local AllAssets = {}
 local ToLoadAssets = {}
+local UnknownAssets = 0
 
 -- Loadable assets
 local ClassOnly = {
@@ -58,11 +59,9 @@ function CallbackFunction(assetid: string, status: Enum.AssetFetchStatus): ()
 	if AllAssets[assetid] then
 		warn(`[Preloader] {AllAssets[assetid]} ({assetid}) loaded failed.`)
 	else
-		warn(`[Preloader] an unknown asset loaded failed.`)
+		UnknownAssets += 1
 	end
 end
-
-print(`[Preloader] loading all assets.`)
 
 GetAssets(workspace)
 GetAssets(game.ReplicatedStorage)
@@ -72,7 +71,10 @@ GetAssets(game.Lighting)
 
 ContentProvider:PreloadAsync(ToLoadAssets, CallbackFunction)
 
-print(`[Preloader] loaded all assets in {tick() - StartupTime} ms.`)
+if UnknownAssets > 0 then
+	warn(`[WARN] [Preloader] Total {UnknownAssets} unknown assets loaded failed.`)
+end
+print(`[INFO] [Preloader] loaded all assets in {tick() - StartupTime} ms.`)
 
 -- Cleanup memory
 ToLoadAssets = nil
