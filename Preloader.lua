@@ -1,5 +1,7 @@
 --!strict
 
+-- v1.1
+
 -- Wait until game loaded
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -9,13 +11,25 @@ end
 local ContentProvider = game:GetService("ContentProvider")
 
 -- [[ Variables ]]
-local StartupTime = tick()
+local StartupTime = os.clock()
 
-local AllAssets = {}
-local ToLoadAssets = {}
-local UnknownAssets = 0
+local AllAssets = {} :: { [Instance | string | number]: any }
+local RequireToLoadAssets = {} :: { Instance }
+local TotalFailed = {} :: { string }
 
--- Loadable assets
+local NumberOfInstances = 0
+
+-- All intances will be checked
+local InstanceOnly = {
+	game.Workspace,
+	game.ReplicatedStorage,
+	game.StarterGui,
+	game.SoundService,
+	game.StarterPack,
+	game.Lighting
+}
+
+-- Loadable classes
 local ClassOnly = {
 	Decal = { "Texture" },
 	Texture = { "Texture" },
@@ -29,53 +43,52 @@ local ClassOnly = {
 	ParticleEmitter = { "Texture" },
 	Trail = { "Texture" },
 	Beam = { "Texture" },
-	SurfaceAppearance = { "NormalMap", "MetalnessMap", "RoughnessMap" },
-	MaterialVariant = { "NormalMap", "MetalnessMap", "RoughnessMap" },
-	Sky = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" },
-	Fire = { "Heat", "Size" },
-	Smoke = { "Opacity" },
+	Sky = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "MoonTextureId", "SunTextureId" },
+	Shirt = { "ShirtTemplate" },
+	Pants = { "PantsTemplate" },
+	ShirtGraphic = { "Graphic" },
+	Tool = { "TextureId" },
 }
 
 -- [[ Functions ]]
-function GetAssets(container: Instance): ()
-	for _, obj: Instance in container:GetDescendants() do
-		if ClassOnly[obj.ClassName] ~= nil then
-			for __, property: string in ClassOnly[obj.ClassName] do
-				pcall(function()
-					if obj[property] ~= "" and typeof(obj[property]) == "string" then
-						AllAssets[obj[property]] = obj.Name
-					end
-				end)
+function GetAllAssets(container: Instance): ()
+	for _, object: Instance in container:GetDescendants() do
+		if ClassOnly[object.ClassName] then
+			for i, property: string in ClassOnly[object.ClassName] do
+				if object[property] ~= "" then
+					AllAssets[ object[property] ] = object.Name
+				end
 			end
-			table.insert(ToLoadAssets, obj)
+			RequireToLoadAssets[ #RequireToLoadAssets + 1 ] = object
+			NumberOfInstances += 1
 		end
 	end
 end
 
-function CallbackFunction(assetid: string, status: Enum.AssetFetchStatus): ()
+function ItemCallback(assetid: string, status: Enum.AssetFetchStatus): ()
 	if status == Enum.AssetFetchStatus.Success or status == Enum.AssetFetchStatus.None or status == Enum.AssetFetchStatus.Loading then
 		return nil
 	end
 	if AllAssets[assetid] then
-		warn(`[Preloader] {AllAssets[assetid]} ({assetid}) loaded failed.`)
-	else
-		UnknownAssets += 1
+		table.insert(TotalFailed, `{ AllAssets[assetid] } [{assetid}] -> {status.Name}`)
 	end
 end
 
-GetAssets(workspace)
-GetAssets(game.ReplicatedStorage)
-GetAssets(game.StarterGui)
-GetAssets(game.SoundService)
-GetAssets(game.Lighting)
-
-ContentProvider:PreloadAsync(ToLoadAssets, CallbackFunction)
-
-if UnknownAssets > 0 then
-	warn(`[WARN] [Preloader] Total {UnknownAssets} unknown assets loaded failed.`)
+-- Check assets
+for _, instance in InstanceOnly do
+	GetAllAssets(instance)
 end
-print(`[INFO] [Preloader] loaded all assets in {tick() - StartupTime} ms.`)
+
+-- Load Assets
+ContentProvider:PreloadAsync(RequireToLoadAssets, ItemCallback)
+
+local LoadedCount = NumberOfInstances - #TotalFailed
+print(`[Preloader] loaded {LoadedCount}/{NumberOfInstances} ({math.floor(LoadedCount/NumberOfInstances * 100)}%) assets in {os.clock() - StartupTime} ms.`)
+if #TotalFailed > 0 then
+	warn(`[Preloader] Total {#TotalFailed} asset(s) loaded failed`, TotalFailed)
+end
 
 -- Cleanup memory
-ToLoadAssets = nil
+RequireToLoadAssets = nil
 AllAssets = nil
+TotalFailed = nil
